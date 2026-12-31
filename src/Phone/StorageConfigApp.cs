@@ -180,7 +180,9 @@ namespace S1StorageCustomization.Phone
 				_panel = new GameObject(PanelObjectName);
 				_panel.layer = appsCanvasTransform.gameObject.layer;
 				_panel.transform.SetParent(appsCanvasTransform, false);
-				_panel.SetActive(false);
+				// The panel stays active (native App<T> pattern): the game's AppsCanvas canvas
+				// component gates rendering — it is disabled while the phone shows the home screen —
+				// so an active panel is invisible until the app opens. Only the content toggles.
 
 				// Panel RectTransform: full-screen under AppsCanvas
 				var panelRect = _panel.AddComponent<RectTransform>();
@@ -235,9 +237,8 @@ namespace S1StorageCustomization.Phone
 			// Subscribe to phone events
 			SubscribeToPhoneEvents();
 
-			// Initial state: closed
-			if (_panel != null)
-				_panel.SetActive(false);
+			// Initial state: closed. The panel stays active (the AppsCanvas canvas gates rendering);
+			// only the content toggles with the open state.
 			if (_content != null)
 				_content.SetActive(false);
 		}

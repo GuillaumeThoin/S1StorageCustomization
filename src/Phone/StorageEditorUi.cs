@@ -683,7 +683,9 @@ namespace S1StorageCustomization.Phone
 			btnImage.color = hasCustom ? new Color(0.7f, 0.3f, 0.3f, 0.8f) : new Color(0.3f, 0.3f, 0.3f, 0.5f);
 			btnImage.raycastTarget = true;
 
-			var btnRect = btnObj.AddComponent<RectTransform>();
+			// The GameObject always owns a RectTransform by default; take it via cast instead of
+			// AddComponent, whose Mono return value proved unreliable here (NullReferenceException).
+			var btnRect = (RectTransform)btnObj.transform;
 			if (stage)
 			{
 				MelonLogger.Msg("S1StorageCustomization: reset stages: 2 rect created.");
@@ -696,6 +698,10 @@ namespace S1StorageCustomization.Phone
 			btnRect.sizeDelta = new Vector2(ResetButtonWidth, StepperButtonWidth);
 			btnRect.localRotation = Quaternion.identity;
 			btnRect.localScale = Vector3.one;
+			if (stage)
+			{
+				MelonLogger.Msg("S1StorageCustomization: reset stages: 2b rect configured.");
+			}
 
 			var btnText = CreateText("Reset", 12, TextAnchor.MiddleCenter, S1TmpTextAlignment.Center);
 			if (stage)

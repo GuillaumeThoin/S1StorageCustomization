@@ -416,8 +416,8 @@ namespace S1StorageCustomization.Config
 
 				MelonLogger.Msg($"Applied storage config to '{baseItemDef.ID}': Total={clampedTotal}, CellsPerRow={clampedCellsPerRow}");
 
-				// Also grow live instances' ItemSlots if needed
-				GrowLiveInstances(baseItemDef.ID, clampedTotal);
+				// Also grow live instances' ItemSlots if needed and sync their grid columns
+				GrowLiveInstances(baseItemDef.ID, clampedTotal, clampedCellsPerRow);
 			}
 			catch (Exception ex)
 			{
@@ -453,10 +453,11 @@ namespace S1StorageCustomization.Config
 		}
 
 		/// <summary>
-		/// Grows live instances' ItemSlots to match the new total capacity.
-		/// Only grows (adds slots), never shrinks to avoid item loss.
+		/// Grows live instances' ItemSlots to match the new total capacity and propagates the
+		/// grid columns (DisplayRowCount) so already-placed containers render the new layout.
+		/// Slots only grow (adds), never shrink to avoid item loss.
 		/// </summary>
-		private static void GrowLiveInstances(string itemId, int newTotal)
+		private static void GrowLiveInstances(string itemId, int newTotal, int newCellsPerRow)
 		{
 			try
 			{
@@ -468,6 +469,13 @@ namespace S1StorageCustomization.Config
 
 				foreach (var entity in allStorageEntities)
 				{
+					// Grid columns are a pure layout parameter: propagate to every live entity so
+					// the storage menu of already-placed containers shows the new column count.
+					if (entity.DisplayRowCount != newCellsPerRow)
+					{
+						entity.DisplayRowCount = newCellsPerRow;
+					}
+
 					// Only grow if current count is less than new total
 					if (entity.ItemSlots != null && entity.ItemSlots.Count < newTotal)
 					{
@@ -492,6 +500,13 @@ namespace S1StorageCustomization.Config
 
 				foreach (var entity in allStorageEntities)
 				{
+					// Grid columns are a pure layout parameter: propagate to every live entity so
+					// the storage menu of already-placed containers shows the new column count.
+					if (entity.DisplayRowCount != newCellsPerRow)
+					{
+						entity.DisplayRowCount = newCellsPerRow;
+					}
+
 					if (entity.ItemSlots != null && entity.ItemSlots.Count < newTotal)
 					{
 						int currentCount = entity.ItemSlots.Count;

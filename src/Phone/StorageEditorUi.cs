@@ -544,11 +544,11 @@ namespace S1StorageCustomization.Phone
 
 			// Stepper: total cells (game: StorageEntity.SlotCount)
 			var totalStepper = CreateStepper(row.transform, "Cells", config.TotalCells, 1, S1StorageEntity.MAX_SLOTS,
-				(v) => OnTotalChanged(entry.ItemId, v, config.CellsPerRow), hasCustom, cellsRight);
+				(v) => OnTotalChanged(entry.ItemId, v), hasCustom, cellsRight);
 
 			// Stepper: cells per row (game: StorageEntity.DisplayRowCount = grid columns; game range 1-5)
 			var cellsPerRowStepper = CreateStepper(row.transform, "Cols", config.CellsPerRow, 1, Config.StorageConfigManager.MaxCellsPerRow,
-				(v) => OnCellsPerRowChanged(entry.ItemId, v, config.TotalCells), hasCustom, colsRight);
+				(v) => OnCellsPerRowChanged(entry.ItemId, v), hasCustom, colsRight);
 
 			// Reset button
 			var resetButton = CreateResetButton(row.transform, entry.ItemId, hasCustom, resetRight);
@@ -840,12 +840,14 @@ namespace S1StorageCustomization.Phone
 		}
 
 		/// <summary>
-		/// Called when Total Cells stepper changes. Total is independent of cells per row
-		/// (the game derives the visible row count); the value is clamped by the config layer.
+		/// Called when Total Cells stepper changes. The sibling value is read live from the
+		/// config layer, never from a build-time snapshot (a snapshot would write the
+		/// stale field back on every press).
 		/// </summary>
-		private void OnTotalChanged(string itemId, int newTotal, int currentCellsPerRow)
+		private void OnTotalChanged(string itemId, int newTotal)
 		{
-			var config = new Config.StorageConfigEntry(newTotal, currentCellsPerRow);
+			var current = CurrentConfig(itemId);
+			var config = new Config.StorageConfigEntry(newTotal, current.CellsPerRow);
 			if (Config.StorageConfigManager.SetStorageConfig(itemId, config))
 			{
 				RefreshItemRow(itemId);
@@ -853,16 +855,30 @@ namespace S1StorageCustomization.Phone
 		}
 
 		/// <summary>
-		/// Called when Cells Per Row stepper changes. Cells per row is independent of the total
-		/// (the game derives the visible row count); the value is clamped by the config layer.
+		/// Called when Cells Per Row stepper changes. The sibling value is read live from the
+		/// config layer, never from a build-time snapshot (a snapshot would write the
+		/// stale field back on every press).
 		/// </summary>
-		private void OnCellsPerRowChanged(string itemId, int newCellsPerRow, int currentTotal)
+		private void OnCellsPerRowChanged(string itemId, int newCellsPerRow)
 		{
-			var config = new Config.StorageConfigEntry(currentTotal, newCellsPerRow);
+			var current = CurrentConfig(itemId);
+			var config = new Config.StorageConfigEntry(current.TotalCells, newCellsPerRow);
 			if (Config.StorageConfigManager.SetStorageConfig(itemId, config))
 			{
 				RefreshItemRow(itemId);
 			}
+		}
+
+		/// <summary>
+		/// Current effective config for an item (custom if set, else the game default),
+		/// read live from the config layer at call time.
+		/// </summary>
+		/// <param name="itemId">The item ID to look up.</param>
+		/// <returns>The current storage config entry.</returns>
+		private static Config.StorageConfigEntry CurrentConfig(string itemId)
+		{
+			return Config.StorageConfigManager.GetStorageConfig(itemId,
+				Config.StorageConfigManager.TryGetGameDefault(itemId, out var def) ? def : new Config.StorageConfigEntry(5, 5));
 		}
 
 		/// <summary>

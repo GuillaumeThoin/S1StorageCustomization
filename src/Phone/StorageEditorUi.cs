@@ -38,7 +38,8 @@ namespace S1StorageCustomization.Phone
 	/// <summary>
 	/// Builds and manages the scrollable storage editor UI: category sections (foldable),
 	/// per-item rows with three steppers (Total Cells, Cells Per Row, Row Count) + reset button.
-	/// Mirrors StackEditorUi but with three linked values (product model: Total = CellsPerRow * RowCount).
+	/// Mirrors StackEditorUi but with two independent values per item (total cells and cells per row);
+	/// the visible row count is derived by the game and is not edited here.
 	/// </summary>
 	public sealed class StorageEditorUi
 	{
@@ -116,10 +117,10 @@ namespace S1StorageCustomization.Phone
 			= new Dictionary<EItemCategory, (GameObject, GameObject, bool)>();
 
 		/// <summary>
-		/// Cached item rows: itemId -> (row GameObject, total stepper, cellsPerRow stepper, rowCount stepper, reset button).
+		/// Cached item rows: itemId -> (row GameObject, total stepper, cellsPerRow stepper, reset button).
 		/// </summary>
-		private readonly Dictionary<string, (GameObject Row, Stepper TotalStepper, Stepper CellsPerRowStepper, Stepper RowCountStepper, Button ResetButton)> _itemRows
-			= new Dictionary<string, (GameObject, Stepper, Stepper, Stepper, Button)>();
+		private readonly Dictionary<string, (GameObject Row, Stepper TotalStepper, Stepper CellsPerRowStepper, Button ResetButton)> _itemRows
+			= new Dictionary<string, (GameObject, Stepper, Stepper, Button)>();
 
 		/// <summary>
 		/// Cache of delegate values wired to UI events. Under IL2CPP the generated UnityAction
@@ -472,29 +473,24 @@ namespace S1StorageCustomization.Phone
 
 			// Get current config (custom or default)
 			var config = Config.StorageConfigManager.GetStorageConfig(entry.ItemId, 
-				Config.StorageConfigManager.TryGetGameDefault(entry.ItemId, out var def) ? def : new Config.StorageConfigEntry(5, 5, 1));
+				Config.StorageConfigManager.TryGetGameDefault(entry.ItemId, out var def) ? def : new Config.StorageConfigEntry(5, 5));
 			bool hasCustom = Config.StorageConfigManager.CustomStorageConfigs.ContainsKey(entry.ItemId);
 
 			// Stepper: Total Cells
 			var totalStepper = CreateStepper(row.transform, "Total", config.TotalCells, 1, S1StorageEntity.MAX_SLOTS,
-				(v) => OnTotalChanged(entry.ItemId, v, config.CellsPerRow, config.RowCount),
+				(v) => OnTotalChanged(entry.ItemId, v, config.CellsPerRow),
 				hasCustom);
 
 			// Stepper: Cells Per Row (maps to the game's DisplayRowCount = grid columns; game range 1-5)
 			var cellsPerRowStepper = CreateStepper(row.transform, "Cols", config.CellsPerRow, 1, Config.StorageConfigManager.MaxCellsPerRow,
-				(v) => OnCellsPerRowChanged(entry.ItemId, v, config.TotalCells, config.RowCount),
-				hasCustom);
-
-			// Stepper: Row Count
-			var rowCountStepper = CreateStepper(row.transform, "Rows", config.RowCount, 1, 5,
-				(v) => OnRowCountChanged(entry.ItemId, v, config.TotalCells, config.CellsPerRow),
+				(v) => OnCellsPerRowChanged(entry.ItemId, v, config.TotalCells),
 				hasCustom);
 
 			// Reset button
 			var resetButton = CreateResetButton(row.transform, entry.ItemId, hasCustom);
 
 			// Cache for refresh
-			_itemRows[entry.ItemId] = (row, totalStepper, cellsPerRowStepper, rowCountStepper, resetButton);
+			_itemRows[entry.ItemId] = (row, totalStepper, cellsPerRowStepper, resetButton);
 
 			// Set first selectable if not set
 			if (FirstSelectable == null)
@@ -559,6 +555,10 @@ namespace S1StorageCustomization.Phone
 			stepper.IncrementButton = incBtn;
 
 			stepper.Value = initialValue;
+			// The value text was created while the value was still 0; seed it with the
+			// initial value so rows show their real config on first open (RefreshItemRow
+			// keeps it in sync afterwards).
+			SetText(stepper.ValueText, initialValue.ToString());
 			stepper.OnValueChanged = onValueChanged;
 			stepper.Min = min;
 			stepper.Max = max;
@@ -715,16 +715,12 @@ namespace S1StorageCustomization.Phone
 		}
 
 		/// <summary>
-		/// Called when Total Cells stepper changes. Recomputes CellsPerRow or RowCount to maintain product.
+		/// Called when Total Cells stepper changes. Total is independent of cells per row
+		/// (the game derives the visible row count); the value is clamped by the config layer.
 		/// </summary>
-		private void OnTotalChanged(string itemId, int newTotal, int currentCellsPerRow, int currentRowCount)
+		private void OnTotalChanged(string itemId, int newTotal, int currentCellsPerRow)
 		{
-			// Product model: keep CellsPerRow constant, adjust RowCount
-			int newRowCount = Math.Max(1, (int)Math.Ceiling((float)newTotal / Math.Max(1, currentCellsPerRow)));
-			newRowCount = Math.Min(newRowCount, 5); // Product-model rows limit (1-5); mirrors the Rows stepper
-			int adjustedTotal = currentCellsPerRow * newRowCount;
-
-			var config = new Config.StorageConfigEntry(adjustedTotal, currentCellsPerRow, newRowCount);
+			var config = new Config.StorageConfigEntry(newTotal, currentCellsPerRow);
 			if (Config.StorageConfigManager.SetStorageConfig(itemId, config))
 			{
 				RefreshItemRow(itemId);
@@ -732,31 +728,12 @@ namespace S1StorageCustomization.Phone
 		}
 
 		/// <summary>
-		/// Called when Cells Per Row stepper changes. Recomputes Total or RowCount.
+		/// Called when Cells Per Row stepper changes. Cells per row is independent of the total
+		/// (the game derives the visible row count); the value is clamped by the config layer.
 		/// </summary>
-		private void OnCellsPerRowChanged(string itemId, int newCellsPerRow, int currentTotal, int currentRowCount)
+		private void OnCellsPerRowChanged(string itemId, int newCellsPerRow, int currentTotal)
 		{
-			// Product model: keep RowCount constant, adjust Total
-			int adjustedTotal = newCellsPerRow * currentRowCount;
-			adjustedTotal = Math.Min(adjustedTotal, S1StorageEntity.MAX_SLOTS);
-
-			var config = new Config.StorageConfigEntry(adjustedTotal, newCellsPerRow, currentRowCount);
-			if (Config.StorageConfigManager.SetStorageConfig(itemId, config))
-			{
-				RefreshItemRow(itemId);
-			}
-		}
-
-		/// <summary>
-		/// Called when Row Count stepper changes. Recomputes Total or CellsPerRow.
-		/// </summary>
-		private void OnRowCountChanged(string itemId, int newRowCount, int currentTotal, int currentCellsPerRow)
-		{
-			// Product model: keep CellsPerRow constant, adjust Total
-			int adjustedTotal = currentCellsPerRow * newRowCount;
-			adjustedTotal = Math.Min(adjustedTotal, S1StorageEntity.MAX_SLOTS);
-
-			var config = new Config.StorageConfigEntry(adjustedTotal, currentCellsPerRow, newRowCount);
+			var config = new Config.StorageConfigEntry(currentTotal, newCellsPerRow);
 			if (Config.StorageConfigManager.SetStorageConfig(itemId, config))
 			{
 				RefreshItemRow(itemId);
@@ -771,15 +748,13 @@ namespace S1StorageCustomization.Phone
 			if (!_itemRows.TryGetValue(itemId, out var rowData)) return;
 
 			var config = Config.StorageConfigManager.GetStorageConfig(itemId,
-				Config.StorageConfigManager.TryGetGameDefault(itemId, out var def) ? def : new Config.StorageConfigEntry(5, 5, 1));
+				Config.StorageConfigManager.TryGetGameDefault(itemId, out var def) ? def : new Config.StorageConfigEntry(5, 5));
 			bool hasCustom = Config.StorageConfigManager.CustomStorageConfigs.ContainsKey(itemId);
 
 			rowData.TotalStepper.Value = config.TotalCells;
 			SetText(rowData.TotalStepper.ValueText, config.TotalCells.ToString());
 			rowData.CellsPerRowStepper.Value = config.CellsPerRow;
 			SetText(rowData.CellsPerRowStepper.ValueText, config.CellsPerRow.ToString());
-			rowData.RowCountStepper.Value = config.RowCount;
-			SetText(rowData.RowCountStepper.ValueText, config.RowCount.ToString());
 
 			// Update reset button state
 			rowData.ResetButton.interactable = hasCustom;
@@ -790,7 +765,6 @@ namespace S1StorageCustomization.Phone
 			// Update stepper highlights
 			UpdateStepperHighlight(rowData.TotalStepper, hasCustom);
 			UpdateStepperHighlight(rowData.CellsPerRowStepper, hasCustom);
-			UpdateStepperHighlight(rowData.RowCountStepper, hasCustom);
 		}
 
 		private void UpdateStepperHighlight(Stepper stepper, bool highlight)

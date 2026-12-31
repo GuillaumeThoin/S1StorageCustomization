@@ -149,8 +149,7 @@ namespace S1StorageCustomization
 
 					// Check if custom config differs from game default
 					if (customConfig.TotalCells != item.DefaultConfig.TotalCells ||
-						customConfig.CellsPerRow != item.DefaultConfig.CellsPerRow ||
-						customConfig.RowCount != item.DefaultConfig.RowCount)
+						customConfig.CellsPerRow != item.DefaultConfig.CellsPerRow)
 					{
 						// ApplyConfigToDefinition is called inside SetStorageConfig, but we need to apply initial configs too
 						Config.StorageConfigManager.ApplyConfigToDefinition(item.BaseItemDef, customConfig);

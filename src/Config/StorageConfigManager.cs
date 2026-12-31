@@ -61,7 +61,7 @@ namespace S1StorageCustomization.Config
 			"; =============================================================================",
 			"; Format (one entry per line):",
 			";",
-			";   itemId = totalCells,cellsPerRow,rowCount",
+			";   itemId = totalCells,cellsPerRow",
 			";",
 			";   totalCells   Total number of storage slots (cells) for the item.",
 			";                Limit: 1-20. The game's storage menu shows at most",
@@ -70,16 +70,14 @@ namespace S1StorageCustomization.Config
 			";   cellsPerRow  Cells shown per row (grid columns) in the storage menu.",
 			";                Limit: 1-5. The game's storage grid is designed for up to",
 			";                5 cells per row, so larger values are clamped to 5.",
-			";   rowCount      Number of rows. Product-model value only: the mod keeps",
-			";                totalCells = cellsPerRow * rowCount consistent. The game",
-			";                derives the visible row count from totalCells / cellsPerRow,",
-			";                so this value is not sent to the game.",
 			";",
 			"; Notes:",
 			";   - Items without an entry use the game's default layout.",
-			";   - Values outside the limits are clamped on load (a warning is logged), and",
-			";     inconsistent triples are normalized so that",
-			";     totalCells = cellsPerRow * rowCount (the product wins).",
+			";   - The visible row count is derived by the game (totalCells / cellsPerRow);",
+			";     it is not a config value.",
+			";   - Values outside the limits are clamped on load (a warning is logged).",
+			";   - Legacy three-value lines (total,cellsPerRow,rowCount) are accepted;",
+			";     the ignored rowCount value is dropped when the file is saved.",
 			";   - Changes apply to newly placed items and grow already-placed containers;",
 			";     slots are only ever added, never removed.",
 			";   - Lines starting with ';' are comments and are ignored.",
@@ -149,7 +147,7 @@ namespace S1StorageCustomization.Config
 								var value = parts[1].Trim();
 								if (StorageConfigEntry.TryParse(value, out var entry))
 								{
-									if (entry.TotalCells <= 0 || entry.CellsPerRow <= 0 || entry.RowCount <= 0)
+									if (entry.TotalCells <= 0 || entry.CellsPerRow <= 0)
 									{
 										MelonLogger.Warning($"Skipping storage config entry for '{key}': values must be positive; the game defaults will be used.");
 										continue;
@@ -159,7 +157,7 @@ namespace S1StorageCustomization.Config
 								}
 								else
 								{
-									MelonLogger.Warning($"Ignoring storage config entry '{key}': expected format total,cellsPerRow,rowCount (three comma-separated integers).");
+									MelonLogger.Warning($"Ignoring storage config entry '{key}': expected format total,cellsPerRow (two comma-separated integers).");
 								}
 							}
 						}
@@ -334,7 +332,7 @@ namespace S1StorageCustomization.Config
 		/// <returns>True when the config was applied and saved; false when the value or item ID was rejected.</returns>
 		public static bool SetStorageConfig(string itemId, StorageConfigEntry config)
 		{
-			if (config.TotalCells <= 0 || config.CellsPerRow <= 0 || config.RowCount <= 0)
+			if (config.TotalCells <= 0 || config.CellsPerRow <= 0)
 			{
 				MelonLogger.Warning($"Skipping storage config set for '{itemId}': values must be positive; minimum is 1.");
 				return false;
@@ -412,11 +410,11 @@ namespace S1StorageCustomization.Config
 
 				// Apply to the prefab's StorageEntity. Note: the game's DisplayRowCount is used by
 				// StorageMenu as GridLayoutGroup.constraintCount, i.e. cells per row (columns) -
-				// it maps to our CellsPerRow, not to our RowCount.
+				// it maps to our CellsPerRow.
 				storageEntity.SlotCount = clampedTotal;
 				storageEntity.DisplayRowCount = clampedCellsPerRow;
 
-				MelonLogger.Msg($"Applied storage config to '{baseItemDef.ID}': Total={clampedTotal}, CellsPerRow={clampedCellsPerRow}, Rows={config.RowCount}");
+				MelonLogger.Msg($"Applied storage config to '{baseItemDef.ID}': Total={clampedTotal}, CellsPerRow={clampedCellsPerRow}");
 
 				// Also grow live instances' ItemSlots if needed
 				GrowLiveInstances(baseItemDef.ID, clampedTotal);
@@ -590,22 +588,20 @@ namespace S1StorageCustomization.Config
 	}
 
 	/// <summary>
-	/// Represents a storage configuration entry with total cells, cells per row, and row count.
-	/// The product model: TotalCells = CellsPerRow * RowCount (enforced on parse/set).
+	/// Represents a storage configuration entry: total cells and cells per row.
 	/// Game mapping: CellsPerRow is sent to StorageEntity.DisplayRowCount (the storage menu's grid
-	/// columns; game range 1-5). RowCount is product-model only - the game derives the visible row
-	/// count from TotalCells / CellsPerRow.
+	/// columns; game range 1-5). The visible row count is derived by the game (total / cellsPerRow)
+	/// and is intentionally not a config value.
 	/// </summary>
 	public readonly struct StorageConfigEntry
 	{
 		/// <summary>
 		 /// Initializes a storage config entry.
 		/// </summary>
-		public StorageConfigEntry(int totalCells, int cellsPerRow, int rowCount)
+		public StorageConfigEntry(int totalCells, int cellsPerRow)
 		{
 			TotalCells = totalCells;
 			CellsPerRow = cellsPerRow;
-			RowCount = rowCount;
 		}
 
 		/// <summary>
@@ -619,15 +615,10 @@ namespace S1StorageCustomization.Config
 		public readonly int CellsPerRow;
 
 		/// <summary>
-		/// Number of rows.
-		/// </summary>
-		public readonly int RowCount;
-
-		/// <summary>
-		/// Parses a storage config entry from a string in the format "total,cellsPerRow,rowCount".
+		/// Parses a storage config entry from a string in the format "total,cellsPerRow".
 		/// Values above the game limits (total: <see cref="S1StorageEntity.MAX_SLOTS"/>, cellsPerRow:
-		/// <see cref="StorageConfigManager.MaxCellsPerRow"/>) are clamped with a warning; the product model is then
-		/// enforced (total = cellsPerRow * rowCount, product wins).
+		/// <see cref="StorageConfigManager.MaxCellsPerRow"/>) are clamped with a warning. Legacy
+		/// three-value strings (an extra trailing rowCount) are accepted and the third value ignored.
 		/// </summary>
 		public static bool TryParse(string value, out StorageConfigEntry entry)
 		{
@@ -636,13 +627,24 @@ namespace S1StorageCustomization.Config
 				return false;
 
 			var parts = value.Split(',');
-			if (parts.Length != 3)
+			if (parts.Length != 2 && parts.Length != 3)
 				return false;
 
 			if (int.TryParse(parts[0].Trim(), out int total) &&
-				int.TryParse(parts[1].Trim(), out int cellsPerRow) &&
-				int.TryParse(parts[2].Trim(), out int rowCount))
+				int.TryParse(parts[1].Trim(), out int cellsPerRow))
 			{
+				if (parts.Length == 3)
+				{
+					// Legacy format from older mod versions: the trailing value was a
+					// product-model row count that the game never consumed. Accept the line,
+					// note it once, and drop it on the next save.
+					if (!LegacyTripleLogged)
+					{
+						LegacyTripleLogged = true;
+						MelonLogger.Warning("Storage config contains legacy three-value lines (total,cellsPerRow,rowCount); the rowCount value is no longer used and will be dropped on save.");
+					}
+				}
+
 				// Clamp to the game's limits (documented in the config file header):
 				// total <= StorageEntity.MAX_SLOTS (20), cellsPerRow <= MaxCellsPerRow (5).
 				if (total > S1StorageEntity.MAX_SLOTS)
@@ -657,28 +659,21 @@ namespace S1StorageCustomization.Config
 					cellsPerRow = StorageConfigManager.MaxCellsPerRow;
 				}
 
-				// Normalize: product model - total = cellsPerRow * rowCount
-				// If inconsistent, product wins (total is recalculated)
-				int computedTotal = cellsPerRow * rowCount;
-				if (computedTotal != total)
-				{
-					MelonLoader.MelonLogger.Warning($"Storage config value '{value}' is inconsistent (total={total}, cellsPerRow={cellsPerRow}, rowCount={rowCount}); normalizing total to {computedTotal}");
-					total = computedTotal;
-				}
-
-				// Safety: the product may exceed the total cap after normalization.
-				total = Math.Min(total, S1StorageEntity.MAX_SLOTS);
-
-				entry = new StorageConfigEntry(total, cellsPerRow, rowCount);
+				entry = new StorageConfigEntry(total, cellsPerRow);
 				return true;
 			}
 
 			return false;
 		}
 
+		/// <summary>
+		/// One-shot guard for the legacy three-value line warning (see <see cref="TryParse"/>).
+		/// </summary>
+		private static bool LegacyTripleLogged;
+
 		public override string ToString()
 		{
-			return $"{TotalCells},{CellsPerRow},{RowCount}";
+			return $"{TotalCells},{CellsPerRow}";
 		}
 	}
 

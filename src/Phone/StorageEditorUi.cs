@@ -186,10 +186,11 @@ namespace S1StorageCustomization.Phone
 			viewportRect.anchorMax = Vector2.one;
 			viewportRect.offsetMin = Vector2.zero;
 			viewportRect.offsetMax = Vector2.zero;
-			var viewportImage = viewport.AddComponent<Image>();
-			viewportImage.color = Color.clear;
-			var mask = viewport.AddComponent<Mask>();
-			mask.showMaskGraphic = false;
+			// RectMask2D, not Mask (the Stack mod pattern): Mask clips via the stencil buffer,
+			// which the game's phone canvas evidently does not provide — a stencil Mask left
+			// every child of the viewport invisible (black screen + scrollbar only). RectMask2D
+			// clips geometrically and needs no stencil.
+			viewport.AddComponent<RectMask2D>();
 			scrollRect.viewport = viewportRect;
 
 			// Scroll Content

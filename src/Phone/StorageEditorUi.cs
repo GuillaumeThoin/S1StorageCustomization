@@ -74,6 +74,25 @@ namespace S1StorageCustomization.Phone
 		private const float ItemRowHeight = 120f;
 
 		/// <summary>
+		/// Row layout metrics for the manual-anchor geometry (the Stack mod pattern): every row
+		/// child is positioned by explicit anchors/offsets instead of nested HorizontalLayoutGroups.
+		/// </summary>
+		private const float NameLeftInset = 8f;
+		private const float EdgeGap = 8f;
+		private const float GroupGap = 8f;
+		private const float StepperLabelWidth = 40f;
+		private const float StepperButtonWidth = 36f;
+		private const float StepperValueWidth = 50f;
+		private const float StepperInnerGap = 4f;
+		private const float ResetButtonWidth = 70f;
+
+		/// <summary>
+		/// Width of one stepper cluster: label + decrement button + value + increment button + gaps.
+		/// </summary>
+		private const float StepperClusterWidth =
+			StepperLabelWidth + StepperButtonWidth + StepperValueWidth + StepperButtonWidth + 3f * StepperInnerGap;
+
+		/// <summary>
 		/// Vertical spacing between sections/rows.
 		/// </summary>
 		private const float VerticalSpacing = 8f;
@@ -126,6 +145,11 @@ namespace S1StorageCustomization.Phone
 		/// One-shot guard for the invisible-name diagnostic (see <see cref="CreateItemRow"/>).
 		/// </summary>
 		private bool _diagnosticLogged;
+
+		/// <summary>
+		/// One-shot guard for the row geometry diagnostic (see <see cref="Build"/>).
+		/// </summary>
+		private bool _geometryLogged;
 
 		/// <summary>
 		/// Cache of delegate values wired to UI events. Under IL2CPP the generated UnityAction
@@ -267,6 +291,27 @@ namespace S1StorageCustomization.Phone
 
 			// Find first selectable for gamepad focus
 			FirstSelectable = FindFirstSelectable(_scrollContent);
+
+			// One-shot geometry diagnostic: dump the first row's child rects so the log shows
+			// where every element actually ended up after the layout pass.
+			if (!_geometryLogged && _itemRows.Count > 0)
+			{
+				_geometryLogged = true;
+				foreach (var kvp in _itemRows)
+				{
+					Transform rowTransform = kvp.Value.Row.transform;
+					RectTransform rowRect = (RectTransform)rowTransform;
+					MelonLogger.Msg($"S1StorageCustomization: geometry diagnostic for '{kvp.Key}': row size={rowRect.sizeDelta} pos={rowRect.anchoredPosition}; children:");
+					for (int i = 0; i < rowTransform.childCount; i++)
+					{
+						Transform child = rowTransform.GetChild(i);
+						RectTransform childRect = (RectTransform)child;
+						MelonLogger.Msg($"  - {child.name}: size={childRect.sizeDelta} pos={childRect.anchoredPosition} anchors=({childRect.anchorMin},{childRect.anchorMax}) active={child.gameObject.activeSelf}");
+					}
+
+					break;
+				}
+			}
 
 			MelonLogger.Msg("S1StorageCustomization: Storage editor UI built.");
 		}
@@ -440,41 +485,42 @@ namespace S1StorageCustomization.Phone
 			row.layer = _parentLayer;
 			row.transform.SetParent(parent, false);
 			var rowRect = row.AddComponent<RectTransform>();
+			rowRect.anchorMin = new Vector2(0f, 1f);
+			rowRect.anchorMax = new Vector2(1f, 1f);
+			rowRect.pivot = new Vector2(0.5f, 1f);
 			rowRect.sizeDelta = new Vector2(0f, ItemRowHeight);
+			rowRect.localRotation = Quaternion.identity;
+			rowRect.localScale = Vector3.one;
 
-			var rowLayout = row.AddComponent<HorizontalLayoutGroup>();
-			rowLayout.spacing = 8f;
-			rowLayout.padding = new RectOffset(8, 8, 8, 8);
-			rowLayout.childAlignment = TextAnchor.MiddleLeft;
-			rowLayout.childControlWidth = true;
-			rowLayout.childControlHeight = true;
-			rowLayout.childForceExpandWidth = true;
-			rowLayout.childForceExpandHeight = false;
-
-			var rowFitter = row.AddComponent<ContentSizeFitter>();
-			rowFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-			rowFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+			// The content's VerticalLayoutGroup controls the row rect; the LayoutElement states the
+			// row's own height request.
+			var rowHeight = row.AddComponent<LayoutElement>();
+			rowHeight.preferredHeight = ItemRowHeight;
+			rowHeight.flexibleHeight = 0f;
 
 			var rowImage = row.AddComponent<Image>();
 			rowImage.color = new Color(0.1f, 0.1f, 0.15f, 0.8f);
 			rowImage.raycastTarget = false;
 
-			// Item name label (left side, fixed width)
+			// Manual-anchor geometry (the Stack mod pattern), right to left: Reset button, Cols
+			// cluster, Cells cluster; the item name stretches across the remaining left space.
+			// Explicit offsets keep glyph visibility independent of layout-group child sizing.
+			float resetRight = -EdgeGap;
+			float colsRight = -(EdgeGap + ResetButtonWidth + GroupGap);
+			float cellsRight = colsRight - GroupGap - StepperClusterWidth;
+			float nameRight = cellsRight - StepperClusterWidth;
+
+			// Item name label: stretched from the left inset to the first control cluster.
 			var nameLabel = CreateText(entry.ItemName, 14, TextAnchor.MiddleLeft, S1TmpTextAlignment.Left);
 			nameLabel.transform.SetParent(row.transform, false);
 			var nameRect = (RectTransform)nameLabel.transform;
-			nameRect.sizeDelta = new Vector2(180f, 0f);
-			LayoutElement nameLayout = nameLabel.gameObject.AddComponent<LayoutElement>();
-			nameLayout.preferredWidth = 180f;
-			nameLayout.minWidth = 150f;
-			nameLayout.flexibleWidth = 0f;
-
-			// Spacer to push steppers to the right
-			var spacer = new GameObject("Spacer");
-			spacer.layer = _parentLayer;
-			spacer.transform.SetParent(row.transform, false);
-			var spacerLayout = spacer.AddComponent<LayoutElement>();
-			spacerLayout.flexibleWidth = 1f;
+			nameRect.anchorMin = new Vector2(0f, 0f);
+			nameRect.anchorMax = new Vector2(1f, 1f);
+			nameRect.pivot = new Vector2(0.5f, 0.5f);
+			nameRect.offsetMin = new Vector2(NameLeftInset, 0f);
+			nameRect.offsetMax = new Vector2(nameRight, 0f);
+			nameRect.localRotation = Quaternion.identity;
+			nameRect.localScale = Vector3.one;
 
 			// Get current config (custom or default)
 			var config = Config.StorageConfigManager.GetStorageConfig(entry.ItemId, 
@@ -490,18 +536,16 @@ namespace S1StorageCustomization.Phone
 				MelonLogger.Msg($"S1StorageCustomization: editor diagnostic - labelKind={_labelKind}, legacyFont={(_legacyFont != null ? "set" : "null")}, tmpFont={(_tmpFont != null ? "set" : "null")}, firstItem='{entry.ItemId}' name='{entry.ItemName}' (len={entry.ItemName?.Length ?? 0}), parentLayer={_parentLayer}.");
 			}
 
-			// Stepper: Total Cells
-			var totalStepper = CreateStepper(row.transform, "Total", config.TotalCells, 1, S1StorageEntity.MAX_SLOTS,
-				(v) => OnTotalChanged(entry.ItemId, v, config.CellsPerRow),
-				hasCustom);
+			// Stepper: total cells (game: StorageEntity.SlotCount)
+			var totalStepper = CreateStepper(row.transform, "Cells", config.TotalCells, 1, S1StorageEntity.MAX_SLOTS,
+				(v) => OnTotalChanged(entry.ItemId, v, config.CellsPerRow), hasCustom, cellsRight);
 
-			// Stepper: Cells Per Row (maps to the game's DisplayRowCount = grid columns; game range 1-5)
+			// Stepper: cells per row (game: StorageEntity.DisplayRowCount = grid columns; game range 1-5)
 			var cellsPerRowStepper = CreateStepper(row.transform, "Cols", config.CellsPerRow, 1, Config.StorageConfigManager.MaxCellsPerRow,
-				(v) => OnCellsPerRowChanged(entry.ItemId, v, config.TotalCells),
-				hasCustom);
+				(v) => OnCellsPerRowChanged(entry.ItemId, v, config.TotalCells), hasCustom, colsRight);
 
 			// Reset button
-			var resetButton = CreateResetButton(row.transform, entry.ItemId, hasCustom);
+			var resetButton = CreateResetButton(row.transform, entry.ItemId, hasCustom, resetRight);
 
 			// Cache for refresh
 			_itemRows[entry.ItemId] = (row, totalStepper, cellsPerRowStepper, resetButton);
@@ -512,49 +556,53 @@ namespace S1StorageCustomization.Phone
 		}
 
 		/// <summary>
-		/// Creates a stepper control (label + decrement button + value text + increment button).
+		/// Creates a stepper control (label + decrement button + value text + increment button)
+		/// with manual-anchor geometry: the cluster is pinned by its right edge and its children
+		/// are placed at fixed offsets inside it, so nothing depends on layout-group child sizing.
 		/// </summary>
-		private Stepper CreateStepper(Transform parent, string label, int initialValue, int min, int max, Action<int> onValueChanged, bool highlight)
+		/// <param name="parent">The row transform the cluster is parented to.</param>
+		/// <param name="label">The cluster's caption ("Cells" / "Cols").</param>
+		/// <param name="initialValue">Initial stepper value.</param>
+		/// <param name="min">Minimum value.</param>
+		/// <param name="max">Maximum value.</param>
+		/// <param name="onValueChanged">Raised when the value changes.</param>
+		/// <param name="highlight">True when the item has a custom config (green tint).</param>
+		/// <param name="rightEdge">Anchored position X of the cluster's right edge, relative to the row's right edge.</param>
+		/// <returns>The stepper context.</returns>
+		private Stepper CreateStepper(Transform parent, string label, int initialValue, int min, int max, Action<int> onValueChanged, bool highlight, float rightEdge)
 		{
 			var stepperObj = new GameObject($"Stepper_{label}");
 			stepperObj.layer = _parentLayer;
 			stepperObj.transform.SetParent(parent, false);
 
-			var layout = stepperObj.AddComponent<HorizontalLayoutGroup>();
-			layout.spacing = 4f;
-			layout.padding = new RectOffset(4, 4, 4, 4);
-			layout.childAlignment = TextAnchor.MiddleCenter;
-			layout.childControlWidth = false;
-			layout.childControlHeight = true;
-			layout.childForceExpandWidth = false;
-			layout.childForceExpandHeight = false;
+			var clusterRect = stepperObj.AddComponent<RectTransform>();
+			clusterRect.anchorMin = new Vector2(1f, 0.5f);
+			clusterRect.anchorMax = new Vector2(1f, 0.5f);
+			clusterRect.pivot = new Vector2(1f, 0.5f);
+			clusterRect.anchoredPosition = new Vector2(rightEdge, 0f);
+			clusterRect.sizeDelta = new Vector2(StepperClusterWidth, ItemRowHeight);
+			clusterRect.localRotation = Quaternion.identity;
+			clusterRect.localScale = Vector3.one;
 
 			var stepper = new Stepper();
 
-			// Label
+			// Label: left end of the cluster, full row height, centered text.
 			var labelText = CreateText(label, 12, TextAnchor.MiddleCenter, S1TmpTextAlignment.Center);
 			labelText.transform.SetParent(stepperObj.transform, false);
-			var labelLayout = labelText.gameObject.AddComponent<LayoutElement>();
-			labelLayout.preferredWidth = 40f;
-			labelLayout.minWidth = 35f;
+			PlaceRect(labelText, 0f, StepperLabelWidth, ItemRowHeight);
 
 			// Decrement button
 			S1UnityAction? decHandler = null;
 			decHandler = () => onValueChanged(Math.Max(min, stepper.Value - 1));
 			var decBtn = CreateButton("-", 18, decHandler);
 			decBtn.transform.SetParent(stepperObj.transform, false);
-			var decLayout = decBtn.gameObject.AddComponent<LayoutElement>();
-			decLayout.preferredWidth = 36f;
-			decLayout.minWidth = 36f;
-			decLayout.preferredHeight = 36f;
+			PlaceRect(decBtn, StepperLabelWidth + StepperInnerGap, StepperButtonWidth, StepperButtonWidth);
 			stepper.DecrementButton = decBtn;
 
 			// Value text
 			var valueText = CreateText(stepper.Value.ToString(), 16, TextAnchor.MiddleCenter, S1TmpTextAlignment.Center);
 			valueText.transform.SetParent(stepperObj.transform, false);
-			var valueLayout = valueText.gameObject.AddComponent<LayoutElement>();
-			valueLayout.preferredWidth = 50f;
-			valueLayout.minWidth = 40f;
+			PlaceRect(valueText, StepperLabelWidth + StepperButtonWidth + 2f * StepperInnerGap, StepperValueWidth, ItemRowHeight);
 			stepper.ValueText = valueText;
 
 			// Increment button
@@ -562,10 +610,7 @@ namespace S1StorageCustomization.Phone
 			incHandler = () => onValueChanged(Math.Min(max, stepper.Value + 1));
 			var incBtn = CreateButton("+", 18, incHandler);
 			incBtn.transform.SetParent(stepperObj.transform, false);
-			var incLayout = incBtn.gameObject.AddComponent<LayoutElement>();
-			incLayout.preferredWidth = 36f;
-			incLayout.minWidth = 36f;
-			incLayout.preferredHeight = 36f;
+			PlaceRect(incBtn, StepperLabelWidth + StepperButtonWidth + StepperValueWidth + 3f * StepperInnerGap, StepperButtonWidth, StepperButtonWidth);
 			stepper.IncrementButton = incBtn;
 
 			stepper.Value = initialValue;
@@ -588,9 +633,34 @@ namespace S1StorageCustomization.Phone
 		}
 
 		/// <summary>
-		/// Creates a reset-to-default button.
+		/// Positions a UI child at a fixed left offset inside a manually anchored cluster:
+		/// vertically stretched for text, vertically centered for buttons (caller-chosen height).
 		/// </summary>
-		private Button CreateResetButton(Transform parent, string itemId, bool hasCustom)
+		/// <param name="component">The child component whose transform is positioned.</param>
+		/// <param name="left">Left offset in Unity units from the cluster's left edge.</param>
+		/// <param name="width">Child width.</param>
+		/// <param name="height">Child height.</param>
+		private static void PlaceRect(Component component, float left, float width, float height)
+		{
+			RectTransform rect = (RectTransform)component.transform;
+			rect.anchorMin = new Vector2(0f, 0.5f);
+			rect.anchorMax = new Vector2(0f, 0.5f);
+			rect.pivot = new Vector2(0f, 0.5f);
+			rect.anchoredPosition = new Vector2(left, 0f);
+			rect.sizeDelta = new Vector2(width, height);
+			rect.localRotation = Quaternion.identity;
+			rect.localScale = Vector3.one;
+		}
+
+		/// <summary>
+		/// Creates a reset-to-default button with manual-anchor geometry.
+		/// </summary>
+		/// <param name="parent">The row transform the button is parented to.</param>
+		/// <param name="itemId">The item whose config the button resets.</param>
+		/// <param name="hasCustom">True when the item has a custom config (red tint, interactable).</param>
+		/// <param name="rightEdge">Anchored position X of the button's right edge, relative to the row's right edge.</param>
+		/// <returns>The reset button.</returns>
+		private Button CreateResetButton(Transform parent, string itemId, bool hasCustom, float rightEdge)
 		{
 			var btnObj = new GameObject("ResetButton");
 			btnObj.layer = _parentLayer;
@@ -601,10 +671,14 @@ namespace S1StorageCustomization.Phone
 			btnImage.color = hasCustom ? new Color(0.7f, 0.3f, 0.3f, 0.8f) : new Color(0.3f, 0.3f, 0.3f, 0.5f);
 			btnImage.raycastTarget = true;
 
-			var btnLayout = btnObj.AddComponent<LayoutElement>();
-			btnLayout.preferredWidth = 70f;
-			btnLayout.minWidth = 70f;
-			btnLayout.preferredHeight = 36f;
+			var btnRect = btnObj.AddComponent<RectTransform>();
+			btnRect.anchorMin = new Vector2(1f, 0.5f);
+			btnRect.anchorMax = new Vector2(1f, 0.5f);
+			btnRect.pivot = new Vector2(1f, 0.5f);
+			btnRect.anchoredPosition = new Vector2(rightEdge, 0f);
+			btnRect.sizeDelta = new Vector2(ResetButtonWidth, StepperButtonWidth);
+			btnRect.localRotation = Quaternion.identity;
+			btnRect.localScale = Vector3.one;
 
 			var btnText = CreateText("Reset", 12, TextAnchor.MiddleCenter, S1TmpTextAlignment.Center);
 			btnText.transform.SetParent(btnObj.transform, false);

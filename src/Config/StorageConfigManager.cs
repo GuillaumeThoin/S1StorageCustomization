@@ -44,6 +44,49 @@ namespace S1StorageCustomization.Config
 		private const string ConfigFileName = "S1StorageConfig.cfg";
 
 		/// <summary>
+		/// The game's maximum cells per row (grid columns): StorageEntity.DisplayRowCount is
+		/// [Range(1, 5)] and StorageMenu assigns it to GridLayoutGroup.constraintCount, i.e. the
+		/// number of cells shown per row in the storage menu.
+		/// </summary>
+		public const int MaxCellsPerRow = 5;
+
+		/// <summary>
+		/// Header comment lines prepended to every saved configuration file (see SaveConfig).
+		/// Documents the entry format, the meaning of each value, and the game limits.
+		/// </summary>
+		private static readonly string[] ConfigHeaderLines =
+		{
+			"; =============================================================================",
+			"; S1StorageCustomization - storage layout configuration",
+			"; =============================================================================",
+			"; Format (one entry per line):",
+			";",
+			";   itemId = totalCells,cellsPerRow,rowCount",
+			";",
+			";   totalCells   Total number of storage slots (cells) for the item.",
+			";                Limit: 1-20. The game's storage menu shows at most",
+			";                StorageEntity.MAX_SLOTS (20) slots, so larger values are",
+			";                clamped to 20 and a warning is logged.",
+			";   cellsPerRow  Cells shown per row (grid columns) in the storage menu.",
+			";                Limit: 1-5. The game's storage grid is designed for up to",
+			";                5 cells per row, so larger values are clamped to 5.",
+			";   rowCount      Number of rows. Product-model value only: the mod keeps",
+			";                totalCells = cellsPerRow * rowCount consistent. The game",
+			";                derives the visible row count from totalCells / cellsPerRow,",
+			";                so this value is not sent to the game.",
+			";",
+			"; Notes:",
+			";   - Items without an entry use the game's default layout.",
+			";   - Values outside the limits are clamped on load (a warning is logged), and",
+			";     inconsistent triples are normalized so that",
+			";     totalCells = cellsPerRow * rowCount (the product wins).",
+			";   - Changes apply to newly placed items and grow already-placed containers;",
+			";     slots are only ever added, never removed.",
+			";   - Lines starting with ';' are comments and are ignored.",
+			"; =============================================================================",
+		};
+
+		/// <summary>
 		/// Path to the UserData directory where configuration files are stored.
 		/// </summary>
 		private static readonly string UserDataPath = MelonEnvironment.UserDataDirectory;
@@ -114,6 +157,10 @@ namespace S1StorageCustomization.Config
 
 									CustomStorageConfigs[key] = entry;
 								}
+								else
+								{
+									MelonLogger.Warning($"Ignoring storage config entry '{key}': expected format total,cellsPerRow,rowCount (three comma-separated integers).");
+								}
 							}
 						}
 					}
@@ -142,6 +189,11 @@ namespace S1StorageCustomization.Config
 				Directory.CreateDirectory(UserDataPath);
 
 				var sb = new StringBuilder();
+				foreach (var headerLine in ConfigHeaderLines)
+				{
+					sb.AppendLine(headerLine);
+				}
+
 				sb.AppendLine("[S1StorageConfig]");
 
 				foreach (var kvp in CustomStorageConfigs)
@@ -353,14 +405,18 @@ namespace S1StorageCustomization.Config
 					return;
 				}
 
-				// Clamp to game ceiling (MAX_SLOTS = 20, StorageMenu.SlotsUIS.Length typically 20)
+				// Clamp to the game's limits (documented in the config file header):
+				// total <= StorageEntity.MAX_SLOTS (20); cellsPerRow <= MaxCellsPerRow (5).
 				int clampedTotal = Math.Min(config.TotalCells, S1StorageEntity.MAX_SLOTS);
+				int clampedCellsPerRow = Math.Min(config.CellsPerRow, MaxCellsPerRow);
 
-				// Apply to the prefab's StorageEntity
+				// Apply to the prefab's StorageEntity. Note: the game's DisplayRowCount is used by
+				// StorageMenu as GridLayoutGroup.constraintCount, i.e. cells per row (columns) -
+				// it maps to our CellsPerRow, not to our RowCount.
 				storageEntity.SlotCount = clampedTotal;
-				storageEntity.DisplayRowCount = Math.Min(config.RowCount, 5); // DisplayRowCount range is 1-5
+				storageEntity.DisplayRowCount = clampedCellsPerRow;
 
-				MelonLogger.Msg($"Applied storage config to '{baseItemDef.ID}': Total={clampedTotal}, CellsPerRow={config.CellsPerRow}, Rows={config.RowCount}");
+				MelonLogger.Msg($"Applied storage config to '{baseItemDef.ID}': Total={clampedTotal}, CellsPerRow={clampedCellsPerRow}, Rows={config.RowCount}");
 
 				// Also grow live instances' ItemSlots if needed
 				GrowLiveInstances(baseItemDef.ID, clampedTotal);
@@ -536,6 +592,9 @@ namespace S1StorageCustomization.Config
 	/// <summary>
 	/// Represents a storage configuration entry with total cells, cells per row, and row count.
 	/// The product model: TotalCells = CellsPerRow * RowCount (enforced on parse/set).
+	/// Game mapping: CellsPerRow is sent to StorageEntity.DisplayRowCount (the storage menu's grid
+	/// columns; game range 1-5). RowCount is product-model only - the game derives the visible row
+	/// count from TotalCells / CellsPerRow.
 	/// </summary>
 	public readonly struct StorageConfigEntry
 	{
@@ -566,6 +625,9 @@ namespace S1StorageCustomization.Config
 
 		/// <summary>
 		/// Parses a storage config entry from a string in the format "total,cellsPerRow,rowCount".
+		/// Values above the game limits (total: <see cref="S1StorageEntity.MAX_SLOTS"/>, cellsPerRow:
+		/// <see cref="StorageConfigManager.MaxCellsPerRow"/>) are clamped with a warning; the product model is then
+		/// enforced (total = cellsPerRow * rowCount, product wins).
 		/// </summary>
 		public static bool TryParse(string value, out StorageConfigEntry entry)
 		{
@@ -581,6 +643,20 @@ namespace S1StorageCustomization.Config
 				int.TryParse(parts[1].Trim(), out int cellsPerRow) &&
 				int.TryParse(parts[2].Trim(), out int rowCount))
 			{
+				// Clamp to the game's limits (documented in the config file header):
+				// total <= StorageEntity.MAX_SLOTS (20), cellsPerRow <= MaxCellsPerRow (5).
+				if (total > S1StorageEntity.MAX_SLOTS)
+				{
+					MelonLoader.MelonLogger.Warning($"Storage config value '{value}' has total={total} above the game limit {S1StorageEntity.MAX_SLOTS}; clamping to {S1StorageEntity.MAX_SLOTS}.");
+					total = S1StorageEntity.MAX_SLOTS;
+				}
+
+				if (cellsPerRow > StorageConfigManager.MaxCellsPerRow)
+				{
+					MelonLoader.MelonLogger.Warning($"Storage config value '{value}' has cellsPerRow={cellsPerRow} above the game limit {StorageConfigManager.MaxCellsPerRow}; clamping to {StorageConfigManager.MaxCellsPerRow}.");
+					cellsPerRow = StorageConfigManager.MaxCellsPerRow;
+				}
+
 				// Normalize: product model - total = cellsPerRow * rowCount
 				// If inconsistent, product wins (total is recalculated)
 				int computedTotal = cellsPerRow * rowCount;
@@ -589,6 +665,9 @@ namespace S1StorageCustomization.Config
 					MelonLoader.MelonLogger.Warning($"Storage config value '{value}' is inconsistent (total={total}, cellsPerRow={cellsPerRow}, rowCount={rowCount}); normalizing total to {computedTotal}");
 					total = computedTotal;
 				}
+
+				// Safety: the product may exceed the total cap after normalization.
+				total = Math.Min(total, S1StorageEntity.MAX_SLOTS);
 
 				entry = new StorageConfigEntry(total, cellsPerRow, rowCount);
 				return true;

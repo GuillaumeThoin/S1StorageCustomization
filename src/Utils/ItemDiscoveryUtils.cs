@@ -82,11 +82,13 @@ namespace S1StorageCustomization.Utils
 
 					if (baseItemDef == null) continue;
 
-					// Capture the game default config
+					// Capture the game default config. Note: the game's DisplayRowCount is the grid's
+					// cells-per-row (StorageMenu uses it as GridLayoutGroup.constraintCount), so it maps
+					// to CellsPerRow here; RowCount is the derived row count (product model).
 					var defaultConfig = new Config.StorageConfigEntry(
 						storageEntity.SlotCount,
-						storageEntity.DisplayRowCount > 0 ? storageEntity.SlotCount / storageEntity.DisplayRowCount : storageEntity.SlotCount,
-						storageEntity.DisplayRowCount > 0 ? storageEntity.DisplayRowCount : 1
+						storageEntity.DisplayRowCount > 0 ? storageEntity.DisplayRowCount : 1,
+						storageEntity.DisplayRowCount > 0 ? storageEntity.SlotCount / storageEntity.DisplayRowCount : storageEntity.SlotCount
 					);
 
 					storageItems.Add(new Config.StorageItemInfo(baseItemDef, defaultConfig));

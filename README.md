@@ -30,12 +30,16 @@ The configuration file is located at: `UserData/S1StorageConfig.cfg`
 Example entry:
 ```
 [S1StorageConfig]
-storage_locker = 50,10,5
+storage_locker = 20,5,4
 ```
 
-Each line sets a custom storage configuration for an item. The format is `item_id = total_cells,cells_per_row,row_count`.
+Each line sets a custom storage configuration for an item. The format is `item_id = total_cells,cells_per_row,row_count`:
 
-The three values follow the product model: `total_cells = cells_per_row × row_count`. If you hand-edit the file and the values are inconsistent, the mod will normalize them (product wins) and log a warning.
+- `total_cells` — total storage slots; limit **1-20**. The game's storage menu shows at most `StorageEntity.MAX_SLOTS` (20) slots, so larger values are clamped.
+- `cells_per_row` — cells shown per row (grid columns) in the storage menu; limit **1-5**. The game's grid is designed for up to 5 per row, so larger values are clamped.
+- `row_count` — rows; product-model value (`total_cells = cells_per_row × row_count`). The game derives the visible row count from `total_cells / cells_per_row`, so this value is informational.
+
+The generated file starts with a header comment documenting the format and limits. Out-of-range values are clamped on load and inconsistent triples are normalized (product wins), each with a logged warning.
 
 ## Building
 

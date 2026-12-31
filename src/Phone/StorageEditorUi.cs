@@ -479,8 +479,8 @@ namespace S1StorageCustomization.Phone
 				(v) => OnTotalChanged(entry.ItemId, v, config.CellsPerRow, config.RowCount),
 				hasCustom);
 
-			// Stepper: Cells Per Row
-			var cellsPerRowStepper = CreateStepper(row.transform, "Cols", config.CellsPerRow, 1, S1StorageEntity.MAX_SLOTS,
+			// Stepper: Cells Per Row (maps to the game's DisplayRowCount = grid columns; game range 1-5)
+			var cellsPerRowStepper = CreateStepper(row.transform, "Cols", config.CellsPerRow, 1, Config.StorageConfigManager.MaxCellsPerRow,
 				(v) => OnCellsPerRowChanged(entry.ItemId, v, config.TotalCells, config.RowCount),
 				hasCustom);
 
@@ -720,7 +720,7 @@ namespace S1StorageCustomization.Phone
 		{
 			// Product model: keep CellsPerRow constant, adjust RowCount
 			int newRowCount = Math.Max(1, (int)Math.Ceiling((float)newTotal / Math.Max(1, currentCellsPerRow)));
-			newRowCount = Math.Min(newRowCount, 5); // DisplayRowCount max is 5
+			newRowCount = Math.Min(newRowCount, 5); // Product-model rows limit (1-5); mirrors the Rows stepper
 			int adjustedTotal = currentCellsPerRow * newRowCount;
 
 			var config = new Config.StorageConfigEntry(adjustedTotal, currentCellsPerRow, newRowCount);

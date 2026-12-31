@@ -152,6 +152,12 @@ namespace S1StorageCustomization.Phone
 		private bool _geometryLogged;
 
 		/// <summary>
+		/// One-shot guard for the reset-button stage checkpoints (see <see cref="CreateResetButton"/>);
+		/// temporary scaffolding while the Mono NullReferenceException there is being pinned down.
+		/// </summary>
+		private bool _resetStagesLogged;
+
+		/// <summary>
 		/// Cache of delegate values wired to UI events. Under IL2CPP the generated UnityAction
 		/// wrapper (and its managed target) must stay rooted for as long as the listener is
 		/// registered; caching them here (cleared in <see cref="Destroy"/>) mirrors the
@@ -662,16 +668,27 @@ namespace S1StorageCustomization.Phone
 		/// <returns>The reset button.</returns>
 		private Button CreateResetButton(Transform parent, string itemId, bool hasCustom, float rightEdge)
 		{
+			bool stage = !_resetStagesLogged;
 			var btnObj = new GameObject("ResetButton");
 			btnObj.layer = _parentLayer;
 			btnObj.transform.SetParent(parent, false);
 
 			var btn = btnObj.AddComponent<Button>();
 			var btnImage = btnObj.AddComponent<Image>();
+			if (stage)
+			{
+				MelonLogger.Msg("S1StorageCustomization: reset stages: 1 components created.");
+			}
+
 			btnImage.color = hasCustom ? new Color(0.7f, 0.3f, 0.3f, 0.8f) : new Color(0.3f, 0.3f, 0.3f, 0.5f);
 			btnImage.raycastTarget = true;
 
 			var btnRect = btnObj.AddComponent<RectTransform>();
+			if (stage)
+			{
+				MelonLogger.Msg("S1StorageCustomization: reset stages: 2 rect created.");
+			}
+
 			btnRect.anchorMin = new Vector2(1f, 0.5f);
 			btnRect.anchorMax = new Vector2(1f, 0.5f);
 			btnRect.pivot = new Vector2(1f, 0.5f);
@@ -681,6 +698,11 @@ namespace S1StorageCustomization.Phone
 			btnRect.localScale = Vector3.one;
 
 			var btnText = CreateText("Reset", 12, TextAnchor.MiddleCenter, S1TmpTextAlignment.Center);
+			if (stage)
+			{
+				MelonLogger.Msg("S1StorageCustomization: reset stages: 3 text created.");
+			}
+
 			btnText.transform.SetParent(btnObj.transform, false);
 			var btnTextRect = (RectTransform)btnText.transform;
 			btnTextRect.anchorMin = Vector2.zero;
@@ -699,9 +721,18 @@ namespace S1StorageCustomization.Phone
 			};
 			_delegateCache.Add(resetHandler);
 			btn.onClick.AddListener(resetHandler);
+			if (stage)
+			{
+				MelonLogger.Msg("S1StorageCustomization: reset stages: 4 onClick wired.");
+			}
 
 			// Interactable only if has custom config
 			btn.interactable = hasCustom;
+			if (stage)
+			{
+				_resetStagesLogged = true;
+				MelonLogger.Msg("S1StorageCustomization: reset stages: 5 interactable ok; CreateResetButton complete.");
+			}
 
 			return btn;
 		}

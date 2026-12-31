@@ -330,6 +330,7 @@ namespace S1StorageCustomization.Phone
 		private static void Inject(Transform container, GameObject sourceIcon)
 		{
 			GameObject? icon = null;
+			StorageConfigApp? app = null;
 			try
 			{
 				if (_app != null)
@@ -343,7 +344,7 @@ namespace S1StorageCustomization.Phone
 				UISelectable? selectable = icon.GetComponent<UISelectable>();
 				RegisterSelectableForGamepad(selectable);
 
-				var app = new StorageConfigApp();
+				app = new StorageConfigApp();
 				app.Attach(selectable, labelInfo.Kind, labelInfo.LegacyFont, labelInfo.TmpFont);
 				_app = app;
 
@@ -352,6 +353,19 @@ namespace S1StorageCustomization.Phone
 			catch (Exception ex)
 			{
 				MelonLogger.Error($"S1StorageCustomization: failed to inject the Storage phone app: {ex}");
+
+				// A failed attach must not leak partially built UI into the phone canvas (it would
+				// render merged into whatever app the phone shows): tear down whatever the aborted
+				// Attach created before destroying the icon.
+				try
+				{
+					app?.Detach();
+				}
+				catch (Exception cleanupEx)
+				{
+					MelonLogger.Warning($"S1StorageCustomization: cleanup after failed injection threw: {cleanupEx.Message}");
+				}
+
 				if (icon != null)
 				{
 					Object.Destroy(icon);

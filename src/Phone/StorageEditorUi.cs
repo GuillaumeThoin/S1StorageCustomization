@@ -142,22 +142,6 @@ namespace S1StorageCustomization.Phone
 			= new Dictionary<string, (GameObject, Stepper, Stepper, Button)>();
 
 		/// <summary>
-		/// One-shot guard for the invisible-name diagnostic (see <see cref="CreateItemRow"/>).
-		/// </summary>
-		private bool _diagnosticLogged;
-
-		/// <summary>
-		/// One-shot guard for the row geometry diagnostic (see <see cref="Build"/>).
-		/// </summary>
-		private bool _geometryLogged;
-
-		/// <summary>
-		/// One-shot guard for the reset-button stage checkpoints (see <see cref="CreateResetButton"/>);
-		/// temporary scaffolding while the Mono NullReferenceException there is being pinned down.
-		/// </summary>
-		private bool _resetStagesLogged;
-
-		/// <summary>
 		/// Cache of delegate values wired to UI events. Under IL2CPP the generated UnityAction
 		/// wrapper (and its managed target) must stay rooted for as long as the listener is
 		/// registered; caching them here (cleared in <see cref="Destroy"/>) mirrors the
@@ -297,27 +281,6 @@ namespace S1StorageCustomization.Phone
 
 			// Find first selectable for gamepad focus
 			FirstSelectable = FindFirstSelectable(_scrollContent);
-
-			// One-shot geometry diagnostic: dump the first row's child rects so the log shows
-			// where every element actually ended up after the layout pass.
-			if (!_geometryLogged && _itemRows.Count > 0)
-			{
-				_geometryLogged = true;
-				foreach (var kvp in _itemRows)
-				{
-					Transform rowTransform = kvp.Value.Row.transform;
-					RectTransform rowRect = (RectTransform)rowTransform;
-					MelonLogger.Msg($"S1StorageCustomization: geometry diagnostic for '{kvp.Key}': row size={rowRect.sizeDelta} pos={rowRect.anchoredPosition}; children:");
-					for (int i = 0; i < rowTransform.childCount; i++)
-					{
-						Transform child = rowTransform.GetChild(i);
-						RectTransform childRect = (RectTransform)child;
-						MelonLogger.Msg($"  - {child.name}: size={childRect.sizeDelta} pos={childRect.anchoredPosition} anchors=({childRect.anchorMin},{childRect.anchorMax}) active={child.gameObject.activeSelf}");
-					}
-
-					break;
-				}
-			}
 
 			MelonLogger.Msg("S1StorageCustomization: Storage editor UI built.");
 		}
@@ -533,15 +496,6 @@ namespace S1StorageCustomization.Phone
 				Config.StorageConfigManager.TryGetGameDefault(entry.ItemId, out var def) ? def : new Config.StorageConfigEntry(5, 5));
 			bool hasCustom = Config.StorageConfigManager.CustomStorageConfigs.ContainsKey(entry.ItemId);
 
-			// One-shot diagnostic for the invisible-name investigation: record the resolved text
-			// kind and font state plus the first row's name string, so the MelonLoader log shows
-			// whether the label data reaches the UI at all.
-			if (!_diagnosticLogged)
-			{
-				_diagnosticLogged = true;
-				MelonLogger.Msg($"S1StorageCustomization: editor diagnostic - labelKind={_labelKind}, legacyFont={(_legacyFont != null ? "set" : "null")}, tmpFont={(_tmpFont != null ? "set" : "null")}, firstItem='{entry.ItemId}' name='{entry.ItemName}' (len={entry.ItemName?.Length ?? 0}), parentLayer={_parentLayer}.");
-			}
-
 			// Stepper: total cells (game: StorageEntity.SlotCount)
 			var totalStepper = CreateStepper(row.transform, "Cells", config.TotalCells, 1, S1StorageEntity.MAX_SLOTS,
 				(v) => OnTotalChanged(entry.ItemId, v), hasCustom, cellsRight);
@@ -668,17 +622,12 @@ namespace S1StorageCustomization.Phone
 		/// <returns>The reset button.</returns>
 		private Button CreateResetButton(Transform parent, string itemId, bool hasCustom, float rightEdge)
 		{
-			bool stage = !_resetStagesLogged;
 			var btnObj = new GameObject("ResetButton");
 			btnObj.layer = _parentLayer;
 			btnObj.transform.SetParent(parent, false);
 
 			var btn = btnObj.AddComponent<Button>();
 			var btnImage = btnObj.AddComponent<Image>();
-			if (stage)
-			{
-				MelonLogger.Msg("S1StorageCustomization: reset stages: 1 components created.");
-			}
 
 			btnImage.color = hasCustom ? new Color(0.7f, 0.3f, 0.3f, 0.8f) : new Color(0.3f, 0.3f, 0.3f, 0.5f);
 			btnImage.raycastTarget = true;
@@ -686,10 +635,6 @@ namespace S1StorageCustomization.Phone
 			// The GameObject always owns a RectTransform by default; take it via cast instead of
 			// AddComponent, whose Mono return value proved unreliable here (NullReferenceException).
 			var btnRect = (RectTransform)btnObj.transform;
-			if (stage)
-			{
-				MelonLogger.Msg("S1StorageCustomization: reset stages: 2 rect created.");
-			}
 
 			btnRect.anchorMin = new Vector2(1f, 0.5f);
 			btnRect.anchorMax = new Vector2(1f, 0.5f);
@@ -698,16 +643,8 @@ namespace S1StorageCustomization.Phone
 			btnRect.sizeDelta = new Vector2(ResetButtonWidth, StepperButtonWidth);
 			btnRect.localRotation = Quaternion.identity;
 			btnRect.localScale = Vector3.one;
-			if (stage)
-			{
-				MelonLogger.Msg("S1StorageCustomization: reset stages: 2b rect configured.");
-			}
 
 			var btnText = CreateText("Reset", 12, TextAnchor.MiddleCenter, S1TmpTextAlignment.Center);
-			if (stage)
-			{
-				MelonLogger.Msg("S1StorageCustomization: reset stages: 3 text created.");
-			}
 
 			btnText.transform.SetParent(btnObj.transform, false);
 			var btnTextRect = (RectTransform)btnText.transform;
@@ -727,18 +664,9 @@ namespace S1StorageCustomization.Phone
 			};
 			_delegateCache.Add(resetHandler);
 			btn.onClick.AddListener(resetHandler);
-			if (stage)
-			{
-				MelonLogger.Msg("S1StorageCustomization: reset stages: 4 onClick wired.");
-			}
 
 			// Interactable only if has custom config
 			btn.interactable = hasCustom;
-			if (stage)
-			{
-				_resetStagesLogged = true;
-				MelonLogger.Msg("S1StorageCustomization: reset stages: 5 interactable ok; CreateResetButton complete.");
-			}
 
 			return btn;
 		}

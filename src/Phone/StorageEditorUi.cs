@@ -123,6 +123,11 @@ namespace S1StorageCustomization.Phone
 			= new Dictionary<string, (GameObject, Stepper, Stepper, Button)>();
 
 		/// <summary>
+		/// One-shot guard for the invisible-name diagnostic (see <see cref="CreateItemRow"/>).
+		/// </summary>
+		private bool _diagnosticLogged;
+
+		/// <summary>
 		/// Cache of delegate values wired to UI events. Under IL2CPP the generated UnityAction
 		/// wrapper (and its managed target) must stay rooted for as long as the listener is
 		/// registered; caching them here (cleared in <see cref="Destroy"/>) mirrors the
@@ -475,6 +480,15 @@ namespace S1StorageCustomization.Phone
 			var config = Config.StorageConfigManager.GetStorageConfig(entry.ItemId, 
 				Config.StorageConfigManager.TryGetGameDefault(entry.ItemId, out var def) ? def : new Config.StorageConfigEntry(5, 5));
 			bool hasCustom = Config.StorageConfigManager.CustomStorageConfigs.ContainsKey(entry.ItemId);
+
+			// One-shot diagnostic for the invisible-name investigation: record the resolved text
+			// kind and font state plus the first row's name string, so the MelonLoader log shows
+			// whether the label data reaches the UI at all.
+			if (!_diagnosticLogged)
+			{
+				_diagnosticLogged = true;
+				MelonLogger.Msg($"S1StorageCustomization: editor diagnostic - labelKind={_labelKind}, legacyFont={(_legacyFont != null ? "set" : "null")}, tmpFont={(_tmpFont != null ? "set" : "null")}, firstItem='{entry.ItemId}' name='{entry.ItemName}' (len={entry.ItemName?.Length ?? 0}), parentLayer={_parentLayer}.");
+			}
 
 			// Stepper: Total Cells
 			var totalStepper = CreateStepper(row.transform, "Total", config.TotalCells, 1, S1StorageEntity.MAX_SLOTS,

@@ -1,7 +1,7 @@
 {
   "namespace": "GuillaumeThoin",
   "name": "S1StorageCustomization",
-  "version_number": "0.1.0",
+  "version_number": "1.0.0",
   "website_url": "https://github.com/GuillaumeThoin/S1StorageCustomization",
   "description": "A Schedule I mod that allows customizing storage slots, slots per row, and row count for all storage items in the game.",
   "dependencies": []

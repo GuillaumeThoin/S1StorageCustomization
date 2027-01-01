@@ -163,7 +163,7 @@
 		<ReleaseDir>$(ReleaseRoot)\$(Configuration)\</ReleaseDir>
 		<PackageName>S1StorageCustomization_$(Configuration)</PackageName>
 		<PackageVersion>$(Version)</PackageVersion>
-		<PackageVersion Condition="'$(PackageVersion)' == ''">0.1.0</PackageVersion>
+		<PackageVersion Condition="'$(PackageVersion)' == ''">1.0.0</PackageVersion>
 		<PackageAuthor>GuillaumeThoin</PackageAuthor>
 		<PackageDescription>Storage customization mod for Schedule I</PackageDescription>
 		<PackageWebsite>https://github.com/GuillaumeThoin/S1StorageCustomization</PackageWebsite>

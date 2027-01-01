@@ -15,7 +15,7 @@ using MelonLoader;
 	using ScheduleOne.Storage;
 #endif
 
-[assembly: MelonInfo(typeof(S1StorageCustomization.S1StorageCustomization), "S1StorageCustomization", "0.1.0", "GTx")]
+[assembly: MelonInfo(typeof(S1StorageCustomization.S1StorageCustomization), "S1StorageCustomization", "1.0.0", "GTx")]
 [assembly: MelonGame("TVGS", "Schedule I")]
 
 namespace S1StorageCustomization

@@ -191,19 +191,6 @@ namespace S1StorageCustomization.Phone
 				panelRect.offsetMin = Vector2.zero;
 				panelRect.offsetMax = Vector2.zero;
 
-				// Solid backdrop
-				var backdrop = new GameObject(BackdropObjectName);
-				backdrop.layer = _panel.layer;
-				backdrop.transform.SetParent(_panel.transform, false);
-				var backdropRect = backdrop.AddComponent<RectTransform>();
-				backdropRect.anchorMin = Vector2.zero;
-				backdropRect.anchorMax = Vector2.one;
-				backdropRect.offsetMin = Vector2.zero;
-				backdropRect.offsetMax = Vector2.zero;
-				var backdropImage = backdrop.AddComponent<Image>();
-				backdropImage.color = new Color(0f, 0f, 0f, 0.95f);
-				backdropImage.raycastTarget = true;
-
 				// Content root
 				_content = new GameObject(ContentObjectName);
 				_content.layer = _panel.layer;
@@ -213,6 +200,23 @@ namespace S1StorageCustomization.Phone
 				contentRect.anchorMax = Vector2.one;
 				contentRect.offsetMin = new Vector2(20f, 20f);
 				contentRect.offsetMax = new Vector2(-20f, -20f);
+
+				// Solid, non-interactive backdrop: hides the game world while the app is open. It must
+				// live under _content (so it hides with the app) and must NOT be a raycast target:
+				// an always-active full-screen raycast blocker parented to the permanently-active panel
+				// would occlude sibling mod app panels (e.g. S1StackCustomization) that load earlier
+				// and therefore render underneath this one.
+				var backdrop = new GameObject(BackdropObjectName);
+				backdrop.layer = _content.layer;
+				backdrop.transform.SetParent(_content.transform, false);
+				var backdropRect = backdrop.AddComponent<RectTransform>();
+				backdropRect.anchorMin = Vector2.zero;
+				backdropRect.anchorMax = Vector2.one;
+				backdropRect.offsetMin = Vector2.zero;
+				backdropRect.offsetMax = Vector2.zero;
+				var backdropImage = backdrop.AddComponent<Image>();
+				backdropImage.color = new Color(0f, 0f, 0f, 0.95f);
+				backdropImage.raycastTarget = false;
 
 				// Build the editor UI
 				_editorUi = new StorageEditorUi();

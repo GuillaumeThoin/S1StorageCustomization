@@ -379,7 +379,7 @@ namespace S1StorageCustomization.Phone
 			// Header text
 			var headerText = CreateText(category.ToString(), 18, TextAnchor.MiddleLeft, S1TmpTextAlignment.Left);
 			headerText.transform.SetParent(header.transform, false);
-			var headerTextRect = (RectTransform)headerText.transform;
+			var headerTextRect = EnsureRect(headerText);
 			headerTextRect.anchorMin = new Vector2(0f, 0f);
 			headerTextRect.anchorMax = new Vector2(1f, 1f);
 			headerTextRect.offsetMin = new Vector2(15f, 0f);
@@ -397,7 +397,7 @@ namespace S1StorageCustomization.Phone
 			arrowRect.sizeDelta = new Vector2(30f, 30f);
 			var arrowText = CreateText("▼", 16, TextAnchor.MiddleCenter, S1TmpTextAlignment.Center);
 			arrowText.transform.SetParent(arrow.transform, false);
-			var arrowTextRect = (RectTransform)arrowText.transform;
+			var arrowTextRect = EnsureRect(arrowText);
 			arrowTextRect.anchorMin = Vector2.zero;
 			arrowTextRect.anchorMax = Vector2.one;
 			arrowTextRect.offsetMin = Vector2.zero;
@@ -482,7 +482,7 @@ namespace S1StorageCustomization.Phone
 			// Item name label: stretched from the left inset to the first control cluster.
 			var nameLabel = CreateText(entry.ItemName, 14, TextAnchor.MiddleLeft, S1TmpTextAlignment.Left);
 			nameLabel.transform.SetParent(row.transform, false);
-			var nameRect = (RectTransform)nameLabel.transform;
+			var nameRect = EnsureRect(nameLabel);
 			nameRect.anchorMin = new Vector2(0f, 0f);
 			nameRect.anchorMax = new Vector2(1f, 1f);
 			nameRect.pivot = new Vector2(0.5f, 0.5f);
@@ -593,6 +593,25 @@ namespace S1StorageCustomization.Phone
 		}
 
 		/// <summary>
+		/// Returns a RectTransform for a component's GameObject on either runtime: Mono auto-promotes
+		/// the transform when UI components are added (GetComponent finds it), while IL2CPP leaves a
+		/// plain Transform behind (AddComponent is required, the Stack MOD pattern). Never cast
+		/// <c>component.transform</c> directly - it throws InvalidCastException under IL2CPP.
+		/// </summary>
+		/// <param name="component">The component whose GameObject needs a RectTransform.</param>
+		/// <returns>The RectTransform, or null if the runtime refused to provide one.</returns>
+		private static RectTransform EnsureRect(Component component)
+		{
+			RectTransform rect = component.GetComponent<RectTransform>();
+			if (rect == null)
+			{
+				rect = component.gameObject.AddComponent<RectTransform>();
+			}
+
+			return rect;
+		}
+
+		/// <summary>
 		/// Positions a UI child at a fixed left offset inside a manually anchored cluster:
 		/// vertically stretched for text, vertically centered for buttons (caller-chosen height).
 		/// </summary>
@@ -602,7 +621,13 @@ namespace S1StorageCustomization.Phone
 		/// <param name="height">Child height.</param>
 		private static void PlaceRect(Component component, float left, float width, float height)
 		{
-			RectTransform rect = (RectTransform)component.transform;
+			RectTransform rect = EnsureRect(component);
+			if (rect == null)
+			{
+				MelonLogger.Warning($"S1StorageCustomization: could not obtain a RectTransform for '{component.transform.name}'; leaving its rect at the runtime default.");
+				return;
+			}
+
 			rect.anchorMin = new Vector2(0f, 0.5f);
 			rect.anchorMax = new Vector2(0f, 0.5f);
 			rect.pivot = new Vector2(0f, 0.5f);
@@ -632,22 +657,24 @@ namespace S1StorageCustomization.Phone
 			btnImage.color = hasCustom ? new Color(0.7f, 0.3f, 0.3f, 0.8f) : new Color(0.3f, 0.3f, 0.3f, 0.5f);
 			btnImage.raycastTarget = true;
 
-			// The GameObject always owns a RectTransform by default; take it via cast instead of
-			// AddComponent, whose Mono return value proved unreliable here (NullReferenceException).
-			var btnRect = (RectTransform)btnObj.transform;
-
-			btnRect.anchorMin = new Vector2(1f, 0.5f);
-			btnRect.anchorMax = new Vector2(1f, 0.5f);
-			btnRect.pivot = new Vector2(1f, 0.5f);
-			btnRect.anchoredPosition = new Vector2(rightEdge, 0f);
-			btnRect.sizeDelta = new Vector2(ResetButtonWidth, StepperButtonWidth);
-			btnRect.localRotation = Quaternion.identity;
-			btnRect.localScale = Vector3.one;
+			// The transform may be a plain Transform under IL2CPP (no auto-promotion for UI
+			// components); EnsureRect obtains or creates the RectTransform on either runtime.
+			var btnRect = EnsureRect(btn);
+			if (btnRect != null)
+			{
+				btnRect.anchorMin = new Vector2(1f, 0.5f);
+				btnRect.anchorMax = new Vector2(1f, 0.5f);
+				btnRect.pivot = new Vector2(1f, 0.5f);
+				btnRect.anchoredPosition = new Vector2(rightEdge, 0f);
+				btnRect.sizeDelta = new Vector2(ResetButtonWidth, StepperButtonWidth);
+				btnRect.localRotation = Quaternion.identity;
+				btnRect.localScale = Vector3.one;
+			}
 
 			var btnText = CreateText("Reset", 12, TextAnchor.MiddleCenter, S1TmpTextAlignment.Center);
 
 			btnText.transform.SetParent(btnObj.transform, false);
-			var btnTextRect = (RectTransform)btnText.transform;
+			var btnTextRect = EnsureRect(btnText);
 			btnTextRect.anchorMin = Vector2.zero;
 			btnTextRect.anchorMax = Vector2.one;
 			btnTextRect.offsetMin = Vector2.zero;
@@ -685,7 +712,7 @@ namespace S1StorageCustomization.Phone
 
 			var btnText = CreateText(text, fontSize, TextAnchor.MiddleCenter, S1TmpTextAlignment.Center);
 			btnText.transform.SetParent(btnObj.transform, false);
-			var btnTextRect = (RectTransform)btnText.transform;
+			var btnTextRect = EnsureRect(btnText);
 			btnTextRect.anchorMin = Vector2.zero;
 			btnTextRect.anchorMax = Vector2.one;
 			btnTextRect.offsetMin = Vector2.zero;
